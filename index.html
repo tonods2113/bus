@@ -42,6 +42,11 @@
   .run.sel::after { content: '✓'; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 26px; font-weight: bold; }
   .run.sel.to::after { color: var(--blue); } .run.sel.from::after { color: var(--orange); }
   .run.none { min-height: 48px; font-size: 18px; }
+  /* 個別送迎：ご自宅／学校 の切り替え */
+  .seg { display: flex; gap: 8px; margin: 6px 0 4px; }
+  .seg button { flex: 1; min-height: 50px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--text); font: inherit; font-size: 18px; cursor: pointer; }
+  .seg button.on { border-color: var(--blue); background: var(--blue-bg); color: var(--blue); font-weight: bold; }
+  .seg.from button.on { border-color: var(--orange); background: var(--orange-bg); color: var(--orange); }
   /* 日付の一覧 */
   .day { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .day .d b { display: block; }
@@ -196,7 +201,8 @@
           '<span class="st">' + st + '</span></button>';
       }).join('');
       var who = res.mode === '個別'
-        ? '<div class="who"><span>' + esc(s.name || '') + 'さん（個別送迎）<br><span class="hint">お迎え先：<b style="color:var(--text)">' + esc(s.address || '受付で登録します') + '</b></span></span>' +
+        ? '<div class="who"><span>' + esc(s.name || '') + 'さん（個別送迎）<br><span class="hint">ご自宅：<b style="color:var(--text)">' + esc(s.address || '受付で登録します') + '</b>' +
+          (s.school ? '<br>学校：<b style="color:var(--text)">' + esc(s.school) + '</b>' : '') + '</span></span>' +
           '<span class="hint" style="white-space:nowrap">変更は受付へ</span></div>'
         : '<div class="who"><span>' + esc(s.name || '') + 'さん<br><span class="hint">乗る停留所：<b style="color:var(--text)">' + esc(s.favoriteStop) + '</b></span></span>' +
           '<button class="link" id="chg">停留所を変える</button></div>';
@@ -281,31 +287,42 @@
     var ng = r.status === '取消', to = r.dir === '来校';
     var body = ng ? '<s>希望 ' + esc(r.want) + '</s>　<span class="tag ng">受付で取消になりました</span>'
       : r.time
-        ? (to ? 'お迎え <b class="big">' + esc(r.time) + '</b>' + (r.arrive ? '<br><span class="hint">教習所 ' + esc(r.arrive) + ' ごろ着</span>' : '')
-              : '教習所 <b class="big">' + esc(r.time) + '</b> 発' + (r.arrive ? '<br><span class="hint">ご自宅 ' + esc(r.arrive) + ' ごろ着</span>' : '')) +
+        ? (to ? esc(r.place) + 'へお迎え <b class="big">' + esc(r.time) + '</b>' + (r.arrive ? '<br><span class="hint">教習所 ' + esc(r.arrive) + ' ごろ着</span>' : '')
+              : '教習所 <b class="big">' + esc(r.time) + '</b> 発' + (r.arrive ? '<br><span class="hint">' + esc(r.place) + ' ' + esc(r.arrive) + ' ごろ着</span>' : '')) +
           '　<span class="tag ok">確定</span>' + (r.time !== r.want ? '<br><span class="hint">（希望は ' + esc(r.want) + '）</span>' : '')
-        : '希望 <b>' + esc(r.want) + '</b>　<span class="tag wait">時刻を調整中</span><br><span class="hint">時刻が決まると、ここに出ます。</span>';
+        : '希望 <b>' + esc(r.want) + '</b>（' + esc(r.place) + '）　<span class="tag wait">時刻を調整中</span><br><span class="hint">時刻が決まると、ここに出ます。</span>';
     return '<div class="card"><div class="row"><span class="big">' + esc(r.label) + '</span>' + dirTag(r.dir) + '</div><p style="margin:6px 0">' + body + '</p></div>';
   }
 
   function showKDay(res, error) {
-    var sel = { to: res.current.to, from: res.current.from };
+    var sel = { to: res.current.to, from: res.current.from, toPlace: res.current.toPlace || '自宅', fromPlace: res.current.fromPlace || '自宅' };
+    var placeName = function (p) { return p === '自宅' ? 'ご自宅' : p; };
+    function seg(kind) {
+      var cur = sel[kind + 'Place'];
+      return '<div class="seg ' + kind + '">' + ['自宅', res.school].map(function (p) {
+        return '<button data-place="' + esc(p) + '" data-pk="' + kind + '" class="' + (cur === p ? 'on' : '') + '">' + esc(placeName(p)) + '</button>';
+      }).join('') + '</div>';
+    }
     var mins = function (t) { var p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
     function options(cur, after) {
       return '<option value="">乗らない</option>' + res.times.filter(function (t) { return !after || mins(t) > mins(after) || t === cur; })
         .map(function (t) { return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + t + '</option>'; }).join('');
     }
     function render() {
-      var changed = sel.to !== res.current.to || sel.from !== res.current.from;
+      var changed = sel.to !== res.current.to || sel.from !== res.current.from ||
+        (!!sel.to && sel.toPlace !== res.current.toPlace) || (!!sel.from && sel.fromPlace !== res.current.fromPlace);
       var had = res.current.to || res.current.from;
-      var label = (sel.to ? '行き ' + sel.to + ' お迎え' : '行きなし') + '　／　' + (sel.from ? '帰り ' + sel.from + ' 教習所発' : '帰りなし');
+      var label = (sel.to ? '行き ' + sel.to + ' ' + (res.school ? placeName(sel.toPlace) + 'へ' : '') + 'お迎え' : '行きなし') + '　／　' +
+        (sel.from ? '帰り ' + sel.from + ' 教習所発' + (res.school ? '→' + placeName(sel.fromPlace) : '') : '帰りなし');
       show('<button class="back" id="back">← 日付の一覧にもどる</button>' +
         '<h2>' + esc(res.label) + '</h2>' + errBox(error) +
-        '<p class="hint">お迎え・お送り先：' + esc(res.address || '受付で登録します') + '　（予約は ' + esc(res.deadline) + '）</p>' +
-        '<h3 class="to">行き（ご自宅 → 教習所）</h3>' +
+        '<p class="hint">' + (res.school ? '' : 'お迎え・お送り先：' + esc(res.address || '受付で登録します') + '　') + '（予約は ' + esc(res.deadline) + '）</p>' +
+        '<h3 class="to">行き（' + (res.school ? 'お迎えの場所' : 'ご自宅') + ' → 教習所）</h3>' +
+        (res.school ? '<label>どこへお迎えに行きますか</label>' + seg('to') : '') +
         '<label for="kto">お迎えに来てほしい時刻</label><select id="kto">' + options(sel.to) + '</select>' +
         '<p class="hint">何台かでまとめて回るため、お迎えは最大' + res.early + '分早く、' + res.late + '分おそくなることがあります。</p>' +
-        '<h3 class="from">帰り（教習所 → ご自宅）</h3>' +
+        '<h3 class="from">帰り（教習所 → ' + (res.school ? 'お送りの場所' : 'ご自宅') + '）</h3>' +
+        (res.school ? '<label>どこへお送りしますか</label>' + seg('from') : '') +
         '<label for="kfrom">教習所を出たい時刻（教習が終わる時刻）</label><select id="kfrom">' + options(sel.from, sel.to) + '</select>' +
         '<p class="hint">出発は最大' + res.fromLate + '分おそくなることがあります。</p>' +
         '<div class="msg info">決まった時刻は、締切のあと受付が配車を決めてから、最初の画面の「締切を過ぎた予約」に出ます。</div>' +
@@ -320,9 +337,10 @@
         render();
       };
       document.getElementById('kfrom').onchange = function (e) { sel.from = e.target.value; render(); };
+      onAll('[data-place]', function (d) { sel[d.pk + 'Place'] = d.place; render(); });
       on('save', function () {
         if (!sel.to && !sel.from && !confirm(res.label + ' の予約を取り消しますか？')) return;
-        api('save', { date: res.date, to: sel.to, from: sel.from }).then(function (r2) {
+        api('save', { date: res.date, to: sel.to, from: sel.from, toPlace: sel.toPlace, fromPlace: sel.fromPlace }).then(function (r2) {
           if (!r2.ok) return showDay(res.date, r2.error);
           showList(!sel.to && !sel.from ? res.label + ' の予約を取り消しました。'
             : res.label + ' を予約しました（' + label + '）。決まった時刻は、締切のあとこの画面でお知らせします。');
