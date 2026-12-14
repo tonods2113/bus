@@ -44,6 +44,7 @@
   .run.none { min-height: 48px; font-size: 18px; }
   .run.school { border-color: var(--blue); }
   .run .rec { display: inline-block; margin-left: 6px; font-size: 13px; font-weight: bold; color: #fff; background: var(--blue); border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+  .kmore { margin: 6px 0 0; } .kmore .link { white-space: normal; text-align: left; padding: 6px 0; }
   .kpick { margin: -4px 0 12px; padding: 4px 12px 8px; border-left: 4px solid var(--blue); }
   /* 個別送迎：ご自宅／学校 の切り替え */
   .seg { display: flex; gap: 8px; margin: 6px 0 4px; }
@@ -273,6 +274,11 @@
         var o = sch.opts.filter(function (x) { return x.value === sel.lesson; })[0];
         return o ? (sch.periods ? o.label.replace(/（.*$/, '') + 'から' : '教習' + o.value + '〜') : '';
       }
+      var kc = res.kCurrent || {};
+      // 個別の車（学校から・学校へ）の予約ずみの表示
+      function kBooked(lb, txt) {
+        return '<p class="msg info kbooked">' + lb + '：<b>' + esc(txt) + '</b>（車・予約ずみ）<br><button class="link kchg">変更・取消はこちら</button></p>';
+      }
       function noneBtn(kind) {
         return '<button class="btn run none ' + kind + (sel[kind] ? '' : ' sel') + '" data-kind="' + kind + '" data-id="">' + (kind === 'to' ? '行き' : '帰り') + 'は乗らない</button>';
       }
@@ -309,18 +315,17 @@
         show('<button class="back" id="back">← 日付の一覧にもどる</button>' +
           '<h2>' + esc(res.label) + '</h2>' + errBox(error) +
           '<p class="hint">' + (multi ? '停留所は行き・帰りそれぞれえらべます' : '乗る停留所：' + esc(stops[0])) + '　（予約は ' + esc(res.deadline) + '）</p>' +
-          (res.school ? '<button class="btn" id="kgo"><b>' + esc(res.school) + 'から・' + esc(res.school) + 'へ（個別の車で）</b>' +
-            '<small>' + (res.kCurrent && (res.kCurrent.to || res.kCurrent.from)
-              ? esc([res.kCurrent.to && '行き ' + res.kCurrent.to, res.kCurrent.from && '帰り ' + res.kCurrent.from].filter(Boolean).join('　／　')) + '（予約ずみ・変更はこちら）'
-              : 'この日、学校から乗る・学校へ帰るときはこちら') + '</small></button>' : '') +
-          '<h3 class="to">行き（教習所へ）</h3>' + (multi ? '<p class="hint">どこから乗りますか</p>' + stopSeg('to') : '') +
+          '<h3 class="to">行き（教習所へ）</h3>' + (kc.to && !sch ? kBooked('行き', kc.to) : '') + (multi ? '<p class="hint">どこから乗りますか</p>' + stopSeg('to') : '') +
           '<p class="hint">教習が始まる時刻より前に着く便をえらんでください。</p>' +
           (sch ? schoolBtn() + '<p class="hint">バスで来るときは、下からえらんでください。</p>' : '') +
           noneBtn('to') + toList.map(function (r) { return runBtn(r, 'to'); }).join('') +
-          '<h3 class="from" id="fromHead">帰り（教習所から）</h3>' +
+          '<h3 class="from" id="fromHead">帰り（教習所から）</h3>' + (kc.from ? kBooked('帰り', kc.from) : '') +
           (multi ? '<p class="hint">どこで降りますか</p>' + stopSeg('from') : '') +
           (arr ? '<p class="hint">' + (sel.to === SCH ? '教習（' + arr + ' 開始）' : '行きの便（' + arr + ' 着）') + 'より後の便だけを出しています。</p>' : '') +
           noneBtn('from') + fromList.map(function (r) { return runBtn(r, 'from'); }).join('') +
+          (res.school ? '<p class="kmore"><button class="link" id="kgo">' + (sch
+            ? esc(res.school) + 'へ車で帰る日・お迎えの時刻がちがう日は こちら'
+            : esc(res.school) + 'から車でお迎え・' + esc(res.school) + 'へ車で帰る日は こちら') + '</button></p>' : '') +
           '<div class="bar"><div class="sum">' + esc(label) + '</div>' +
           '<button class="btn main" id="save"' + (changed && !needLesson ? '' : ' disabled') + '>' +
           (needLesson ? (sch.periods ? '時限をえらんでください' : '教習の時刻をえらんでください')
@@ -329,6 +334,7 @@
         if (keepScroll) window.scrollTo(0, y);
         on('back', function () { showList(null, null, state.list, true); });
         on('kgo', function () { showKDayFor(res.date); });
+        onAll('.kchg', function () { showKDayFor(res.date); });
         onAll('[data-sk]', function (d) {
           sel[d.sk + 'Stop'] = d.stop; setTimes();
           var r = (d.sk === 'to' ? res.to : res.from).filter(function (x) { return x.id === sel[d.sk]; })[0];
